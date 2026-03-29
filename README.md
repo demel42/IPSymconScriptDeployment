@@ -143,7 +143,8 @@ ScriptDeployment.State
 
 ## 7. Versions-Historie
 
-- 1.5 @ 03.01.2025 14:17
+- 1.5 @ 29.03.2026 14:54
+ - Fix: Anpassung für IPS 9
  - update submodule CommonStubs
 
 - 1.4 @ 05.08.2024 12:05
