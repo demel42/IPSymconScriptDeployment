@@ -143,6 +143,10 @@ ScriptDeployment.State
 
 ## 7. Versions-Historie
 
+- 1.6 @ 09.05.2026 11:36
+  - Fix: Änderung von deprecated php code
+  - update submodule CommonStubs
+
 - 1.5 @ 29.03.2026 14:54
  - Fix: Anpassung für IPS 9
  - update submodule CommonStubs

@@ -31,7 +31,7 @@ if (function_exists('GetLocalConfig') == false) {
                 $ret = $object_map[$ident];
             }
         } elseif (isset($guid2inst_map[$ident])) {
-            $ids = IPS_GetInstanceListByModuleID($guid2inst_map[$ident]);
+            $ids = (array) IPS_GetInstanceListByModuleID($guid2inst_map[$ident]);
             if (count($ids) > 0) {
                 $ret = $ids[0];
             }
