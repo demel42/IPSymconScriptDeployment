@@ -119,6 +119,11 @@ class ScriptDeployment extends IPSModule
         foreach ($this->GetSourceCategories() as $catID) {
             $this->RegisterReference($catID);
         }
+        foreach ($this->GetExcludedObjects() as $objID) {
+            if (IPS_ObjectExists($objID)) {
+                $this->RegisterReference($objID);
+            }
+        }
 
         $files = $this->ReadFileList();
         foreach ($files as $file) {

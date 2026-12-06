@@ -1,6 +1,7 @@
 # Versions-Historie
 
-- 1.8 @ 06.12.2026 14:49
+- 1.8 @ 06.12.2026 14:58
+  - Fix: ausgeschlossene Objekte (Quellsystem) werden als Referenz registriert
   - Neu: Pflege des Repositorys auf dem Quellsystem: Vergleich der Skripte mit einem lokalen Clone, Aufnahme neuer Skripte aus festgelegten Kategorien (mit Vorschlag eines eindeutigen Dateinamens), Übernahme in den Clone inkl. dictionary.json (Version, Zeitpunkt, requires); Commit/Push weiterhin von Hand
   - Fix: Skripte, die neu im Repository und bereits verknüpft sind, verlieren bei der Prüfung nicht mehr die Verknüpfung
 
