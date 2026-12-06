@@ -44,6 +44,13 @@
 			"Open script": "Skript öffnen",
 			"Delete item": "Eintrag löschen",
 			"Show item": "Eintrag anzeigen",
+			"Show changes": "Änderungen anzeigen",
+			"Changes": "Änderungen",
+			"Close": "Schließen",
+			"locally modified (installed version → script)": "lokal geändert (installierte Version → Skript)",
+			"updateable (installed version → newest version)": "aktualisierbar (installierte Version → neueste Version)",
+			"diff not available": "Vergleich nicht möglich",
+			"truncated": "gekürzt",
 
 			"Title": "Bezeichnung",
 			"Value": "Wert",

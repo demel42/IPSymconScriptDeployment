@@ -550,6 +550,33 @@ class ScriptDeployment extends IPSModule
                 ],
                 [
                     'type'     => 'PopupButton',
+                    'caption'  => 'Show changes',
+                    'name'     => 'ShowDiff',
+                    'visible'  => false,
+                    'popup'    => [
+                        'caption'   => 'Show changes',
+                        'items'     => [
+                            [
+                                'type'     => 'List',
+                                'name'     => 'ShowDiff_List',
+                                'columns'  => [
+                                    [
+                                        'name'     => 'line',
+                                        'width'    => 'auto',
+                                        'caption'  => 'Changes',
+                                    ],
+                                ],
+                                'add'      => false,
+                                'delete'   => false,
+                                'values'   => [],
+                                'rowCount' => 25,
+                            ],
+                        ],
+                        'closeCaption' => 'Close',
+                    ],
+                ],
+                [
+                    'type'     => 'PopupButton',
                     'name'     => 'connectScript_Popup',
                     'visible'  => false,
                     'popup'    => [
@@ -1309,6 +1336,12 @@ class ScriptDeployment extends IPSModule
                 $this->UpdateFormField('ShowItem', 'visible', true);
                 $this->UpdateFormField('ShowItem_List', 'values', json_encode($values));
                 $this->UpdateFormField('ShowItem_List', 'rowCount', $n_values);
+
+                $diffValues = $this->build_values_Diff($filename, $id);
+                $this->UpdateFormField('ShowDiff', 'visible', $diffValues != []);
+                if ($diffValues != []) {
+                    $this->UpdateFormField('ShowDiff_List', 'values', json_encode($diffValues));
+                }
                 break;
             case 'CheckSource':
                 $this->CheckSource();
@@ -2983,6 +3016,98 @@ class ScriptDeployment extends IPSModule
         }
         $this->SetMediaContent($ident, base64_decode($content));
         return true;
+    }
+
+    // Unterschiede einer Datei: installierte Version → Skript (lokal geändert), installierte → neueste Version (aktualisierbar)
+    private function build_values_Diff($filename, $scriptID)
+    {
+        $file = false;
+        foreach ($this->ReadFileList() as $f) {
+            if ($f['filename'] == $filename) {
+                $file = $f;
+                break;
+            }
+        }
+        if ($file === false || $this->IsValidFilename($filename) == false) {
+            return [];
+        }
+        $curFname = $this->getSubPath(self::$CUR_DIR) . DIRECTORY_SEPARATOR . self::$FILE_DIR . DIRECTORY_SEPARATOR . $filename;
+        $topFname = $this->getSubPath(self::$TOP_DIR) . DIRECTORY_SEPARATOR . self::$FILE_DIR . DIRECTORY_SEPARATOR . $filename;
+
+        $sections = [];
+        if ($file['modified'] !== false && $scriptID > 0 && IPS_ScriptExists($scriptID) && file_exists($curFname)) {
+            $tmp = tempnam(sys_get_temp_dir(), 'sd');
+            file_put_contents($tmp, IPS_GetScriptContent($scriptID));
+            $sections[] = [
+                'title' => $this->Translate('locally modified (installed version → script)'),
+                'lines' => $this->diffFile($curFname, $tmp, 'installed', 'script #' . $scriptID),
+            ];
+            unlink($tmp);
+        }
+        if ($file['outdated'] !== false && file_exists($curFname) && file_exists($topFname)) {
+            $sections[] = [
+                'title' => $this->Translate('updateable (installed version → newest version)'),
+                'lines' => $this->diffFile($curFname, $topFname, 'installed', 'newest'),
+            ];
+        }
+
+        $maxLines = 2000;
+        $values = [];
+        foreach ($sections as $section) {
+            $values[] = [
+                'line'     => '=== ' . $section['title'] . ' ===',
+                'rowColor' => '#B0BEC5',
+            ];
+            if ($section['lines'] === false) {
+                $values[] = ['line' => $this->Translate('diff not available')];
+                continue;
+            }
+            foreach ($section['lines'] as $line) {
+                if (count($values) >= $maxLines) {
+                    $values[] = ['line' => '… ' . $this->Translate('truncated')];
+                    break 2;
+                }
+                $c = substr($line, 0, 1);
+                $color = '';
+                if (substr($line, 0, 3) == '+++' || substr($line, 0, 3) == '---') {
+                    $color = '#CFD8DC';
+                } elseif ($c == '@') {
+                    $color = '#BBDEFB';
+                } elseif ($c == '+') {
+                    $color = '#C8E6C9';
+                } elseif ($c == '-') {
+                    $color = '#FFCDD2';
+                }
+                // Einrückung erhalten (HTML fasst Leerzeichen zusammen)
+                $line = str_replace(["\t", ' '], ["\u{00A0}\u{00A0}\u{00A0}\u{00A0}", "\u{00A0}"], $line);
+                $v = ['line' => $line];
+                if ($color != '') {
+                    $v['rowColor'] = $color;
+                }
+                $values[] = $v;
+            }
+        }
+        return $values;
+    }
+
+    private function diffFile($from, $to, $fromLabel, $toLabel)
+    {
+        $sys = IPS_GetKernelPlatform();
+        if (in_array($sys, ['Ubuntu', 'Raspberry Pi', 'Docker', 'Ubuntu (Docker)', 'Raspberry Pi (Docker)'])) {
+            $cmd = 'diff -u --label ' . escapeshellarg($fromLabel) . ' --label ' . escapeshellarg($toLabel);
+        } elseif ($sys == 'SymBox') {
+            $cmd = 'diff -u';
+        } else {
+            return false;
+        }
+        $cmd .= ' ' . escapeshellarg($from) . ' ' . escapeshellarg($to);
+        $out = [];
+        exec($cmd, $out, $exitcode);
+        if ($exitcode > 1) {
+            $this->SendDebug(__FUNCTION__, 'cmd=' . $cmd . ' failed with exitcode=' . $exitcode, 0);
+            return false;
+        }
+        return $out;
     }
 
     private function getDiffCommand()

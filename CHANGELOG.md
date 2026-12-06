@@ -1,6 +1,7 @@
 # Versions-Historie
 
-- 1.8 @ 06.12.2026 16:45
+- 1.8 @ 06.12.2026 17:28
+  - Neu: „Änderungen anzeigen“ zeigt bei geänderten bzw. aktualisierbaren Skripten die Unterschiede an
   - Fix: ein im Repository gelöschtes, aber noch installiertes Skript wurde bei jeder Prüfung erneut in die Liste aufgenommen
   - Fix: ausgeschlossene Objekte (Quellsystem) werden als Referenz registriert
   - Neu: Pflege des Repositorys auf dem Quellsystem: Vergleich der Skripte mit einem lokalen Clone, Aufnahme neuer Skripte aus festgelegten Kategorien (mit Vorschlag eines eindeutigen Dateinamens), Übernahme in den Clone inkl. dictionary.json (Version, Zeitpunkt, requires); Commit/Push weiterhin von Hand

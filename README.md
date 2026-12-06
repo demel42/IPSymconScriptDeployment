@@ -119,6 +119,8 @@ _nur bei markiertem Eintrag:_
 das Skript des markierten Eintrags öffnen
 - **Eintrag anzeigen**<br>
 markierten Eintrag anzeigen
+- **Änderungen anzeigen**<br>
+nur bei _geändert_ bzw. _aktualisierbar_: Unterschiede (diff) zwischen installierter Version und Skript bzw. zwischen installierter und neuester Version
 - **Skript verknüpfen**<br>
 den markierten Eintrag mit einem vorhandenen Skript verknüpfen
 - **Eintrag löschen**<br>
