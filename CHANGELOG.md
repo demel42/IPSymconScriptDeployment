@@ -1,5 +1,9 @@
 # Versions-Historie
 
+- 1.8 @ 06.12.2026 14:49
+  - Neu: Pflege des Repositorys auf dem Quellsystem: Vergleich der Skripte mit einem lokalen Clone, Aufnahme neuer Skripte aus festgelegten Kategorien (mit Vorschlag eines eindeutigen Dateinamens), Übernahme in den Clone inkl. dictionary.json (Version, Zeitpunkt, requires); Commit/Push weiterhin von Hand
+  - Fix: Skripte, die neu im Repository und bereits verknüpft sind, verlieren bei der Prüfung nicht mehr die Verknüpfung
+
 - 1.7 @ 06.12.2026 13:02
   - Fix: Abgleich: bei einem Fehler beim Auspacken blieb die Instanz gesperrt; ohne neues Archiv wird das aktuelle nicht mehr durch ein leeres ersetzt
   - Fix: Download mit Timeout; übernommen wird nur ein ZIP-Archiv mit HTTP-Code 200, sonst bleibt das bisherige Archiv erhalten

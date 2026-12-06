@@ -86,6 +86,11 @@ Exportiert die PHP-Skripte der angegebenen Objekte (mit _with_childs_ auch aller
 | Uhrzeit                   |          |                | Uhrzeit zur zyklischen Prüfung _[3]_ |
 |                           |          |                | |
 | Mapping-Funktion          |          | GetLocalConfig | Angabe der Funktion zum Mapping von Schlüsselwerten _[4]_ |
+|                           |          |                | |
+| _Quellsystem_             |          |                | _nur auf dem System, auf dem die Skripte entstehen_ |
+| Pfad zum Repository       | string   |                | Pfad des lokalen Clones des Repositorys _[5]_ |
+| Kategorien                | list     |                | Kategorien (inkl. Unterkategorien), in denen die Skripte des Pakets liegen |
+| Ausgeschlossene Objekte   | list     |                | Skripte bzw. Kategorien, die nicht zum Paket gehören |
 
 _[1]_: wenn es sich um ein Git-Repository handelt, wäre die Adresse wie folgt: *https://*_github._*com/\<git-user>/\<repository>/archive/\<branch>.zip*
 
@@ -94,6 +99,8 @@ _[2]_: der Inhalt dieser Pfade ist nur temporär relevant und muss nicht erhalte
 _[3]_: es wird ggfs. die o.g. URL heruntergeladen (es muss ein ZIP-Archiv geliefert werden, bei einem Fehler bleibt das bisherige Archiv erhalten) und der Istzustand ermittelt; dieser wird in der Statusvariable _Zustand_ abgelegt (_synchronisiert_, _lokal geändert_, _aktualisierbar_, _unklar_, _fehlerhaft_).
 
 _[4]_: die angegebene Funktion bekommt ein _Ident_ übergeben und liefert einen Schlüsselwert zurück (siehe auch [Basisfunktionen](docs/basefunctions.php)).
+
+_[5]_: z. B. `/space/symcon/script-deployment/<Paketname>/clone`; nicht innerhalb der Arbeitsverzeichnisse _cur_/_top_ (die werden beim Entpacken neu angelegt). Ist der Pfad gesetzt, gilt das System als Quellsystem und das Formular enthält den Bereich _Quellsystem: Pflege des Repositorys_.
 
 #### Aktionen
 
@@ -116,6 +123,14 @@ markierten Eintrag anzeigen
 den markierten Eintrag mit einem vorhandenen Skript verknüpfen
 - **Eintrag löschen**<br>
 Fehlerhaften Eintrag in der Liste der Dateien händisch löschen
+
+_nur auf dem Quellsystem (Bereich „Quellsystem: Pflege des Repositorys“):_
+- **Quelle prüfen**<br>
+vergleicht die verknüpften Skripte mit dem Clone (Inhalt, Name, Position im Objektbaum, _requires_) und listet die Skripte der angegebenen Kategorien, die noch nicht zum Paket gehören. _requires_ wird aus den Aufrufen der Mapping-Funktion ermittelt (z. B. `GetLocalConfig('GLOBAL_HELPER')`).
+- **Skript ins Paket aufnehmen**<br>
+für ein in der Liste markiertes Skript: Dateiname festlegen (Vorschlag aus Namen bzw. Kategorie, eindeutig im Paket) und zur Aufnahme vormerken. Der Dateiname ist der Schlüssel des Skripts auf allen Systemen und sollte später nicht mehr geändert werden.
+- **Ins Repository übernehmen**<br>
+schreibt geänderte und vorgemerkte Skripte nach _files_, aktualisiert _dictionary.json_ (Name, Position, _requires_, neue Einträge), erhöht die Version um 1 und setzt den Zeitpunkt; neu aufgenommene Skripte werden gleich verknüpft. Commit und Push erfolgen danach von Hand im Clone.
 
 Die Identifikation der Skripte erfolgt über den Skript-Dateinamen (in dem Archiv) sowie der Verknüpfung mit dem IPS-Skriptobjekt - festgehalten werden die in einem Medienobjekt _Liste der Skripte_.
 Sollte diese Datei gelöscht werden, muss sie wieder erstellt werden (mittels der obigen Funktionen aber gut möglich).

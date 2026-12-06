@@ -55,6 +55,10 @@ class ScriptDeployment extends IPSModule
 
         $this->RegisterPropertyString('mapping_function', 'GetLocalConfig');
 
+        $this->RegisterPropertyString('repository_path', '');
+        $this->RegisterPropertyString('source_categories', json_encode([]));
+        $this->RegisterPropertyString('excluded_objects', json_encode([]));
+
         $this->RegisterAttributeString('UpdateInfo', json_encode([]));
         $this->RegisterAttributeString('ModuleStats', json_encode([]));
 
@@ -111,6 +115,10 @@ class ScriptDeployment extends IPSModule
     private function SetReferences()
     {
         $this->MaintainReferences();
+
+        foreach ($this->GetSourceCategories() as $catID) {
+            $this->RegisterReference($catID);
+        }
 
         $files = $this->ReadFileList();
         foreach ($files as $file) {
@@ -218,6 +226,62 @@ class ScriptDeployment extends IPSModule
             'name'    => 'mapping_function',
             'width'   => '300px',
             'caption' => 'Function for mapping of keyword to value',
+        ];
+
+        $formElements[] = [
+            'type'      => 'ExpansionPanel',
+            'caption'   => 'Source system (maintenance of the repository)',
+            'expanded'  => false,
+            'items'     => [
+                [
+                    'type'    => 'Label',
+                    'caption' => 'Only on the system where the scripts are developed: path of the local clone of the repository; commit and push are done manually',
+                ],
+                [
+                    'name'    => 'repository_path',
+                    'type'    => 'ValidationTextBox',
+                    'width'   => '80%',
+                    'caption' => 'Path to the repository (clone)',
+                ],
+                [
+                    'type'     => 'List',
+                    'name'     => 'source_categories',
+                    'caption'  => 'Categories with the scripts of the package (including subcategories)',
+                    'rowCount' => 3,
+                    'add'      => true,
+                    'delete'   => true,
+                    'columns'  => [
+                        [
+                            'name'    => 'categoryID',
+                            'caption' => 'Category',
+                            'width'   => 'auto',
+                            'add'     => 0,
+                            'edit'    => [
+                                'type' => 'SelectCategory',
+                            ],
+                        ],
+                    ],
+                ],
+                [
+                    'type'     => 'List',
+                    'name'     => 'excluded_objects',
+                    'caption'  => 'Excluded scripts or categories',
+                    'rowCount' => 3,
+                    'add'      => true,
+                    'delete'   => true,
+                    'columns'  => [
+                        [
+                            'name'    => 'objectID',
+                            'caption' => 'Object',
+                            'width'   => 'auto',
+                            'add'     => 0,
+                            'edit'    => [
+                                'type' => 'SelectObject',
+                            ],
+                        ],
+                    ],
+                ],
+            ],
         ];
 
         return $formElements;
@@ -602,6 +666,10 @@ class ScriptDeployment extends IPSModule
             ],
         ];
 
+        if ($this->IsSourceSystem()) {
+            $formActions[] = $this->GetSourceFormAction();
+        }
+
         $formActions[] = [
             'type'      => 'ExpansionPanel',
             'caption'   => 'Expert area',
@@ -616,6 +684,147 @@ class ScriptDeployment extends IPSModule
         $formActions[] = $this->GetModuleActivityFormAction();
 
         return $formActions;
+    }
+
+    private function GetSourceFormAction()
+    {
+        $diffValues = [];
+        $candValues = [];
+        if ($this->CheckRepositoryPath($err)) {
+            $state = $this->CollectSourceState();
+            $diffValues = $this->build_values_Source($state);
+            $candValues = $this->build_values_Candidates($state);
+        } else {
+            $this->SendDebug(__FUNCTION__, $err, 0);
+        }
+
+        $candOptions = $this->build_options_Candidates($state ?? ['candidates' => []]);
+
+        return [
+            'type'      => 'ExpansionPanel',
+            'caption'   => 'Source system: maintenance of the repository',
+            'expanded'  => false,
+            'items'     => [
+                [
+                    'type'    => 'Button',
+                    'caption' => 'Check source',
+                    'onClick' => 'IPS_RequestAction($id, "CheckSource", "");',
+                ],
+                [
+                    'type'     => 'List',
+                    'name'     => 'SourceDifferences',
+                    'caption'  => 'Differences between scripts and repository',
+                    'columns'  => [
+                        [
+                            'name'     => 'path',
+                            'width'    => 'auto',
+                            'caption'  => 'Path',
+                        ],
+                        [
+                            'name'     => 'state',
+                            'width'    => '250px',
+                            'caption'  => 'State',
+                        ],
+                        [
+                            'name'     => 'info',
+                            'width'    => '300px',
+                            'caption'  => 'New value',
+                        ],
+                        [
+                            'name'     => 'filename',
+                            'width'    => '250px',
+                            'caption'  => 'Filename',
+                        ],
+                        [
+                            'name'     => 'id',
+                            'width'    => '80px',
+                            'caption'  => 'ObjectID',
+                        ],
+                    ],
+                    'add'      => false,
+                    'delete'   => false,
+                    'values'   => $diffValues,
+                    'rowCount' => max(1, min(count($diffValues), 10)),
+                ],
+                [
+                    'type'     => 'List',
+                    'name'     => 'SourceCandidates',
+                    'caption'  => 'Scripts not yet in the package',
+                    'columns'  => [
+                        [
+                            'name'     => 'path',
+                            'width'    => 'auto',
+                            'caption'  => 'Path',
+                        ],
+                        [
+                            'name'     => 'filename',
+                            'width'    => '250px',
+                            'caption'  => 'Filename',
+                        ],
+                        [
+                            'name'     => 'state',
+                            'width'    => '200px',
+                            'caption'  => 'State',
+                        ],
+                        [
+                            'name'     => 'id',
+                            'width'    => '80px',
+                            'caption'  => 'ObjectID',
+                        ],
+                    ],
+                    'add'      => false,
+                    'delete'   => false,
+                    'values'   => $candValues,
+                    'rowCount' => max(1, min(count($candValues), 10)),
+                ],
+                [
+                    'type'    => 'RowLayout',
+                    'items'   => [
+                        [
+                            'type'     => 'PopupButton',
+                            'caption'  => 'Add script to package',
+                            'popup'    => [
+                                'caption'   => 'Add script to package',
+                                'items'     => [
+                                    [
+                                        'type'     => 'Select',
+                                        'name'     => 'Candidate_ID',
+                                        'caption'  => 'Script',
+                                        'width'    => '800px',
+                                        'options'  => $candOptions,
+                                        'value'    => $candOptions[0]['value'],
+                                    ],
+                                    [
+                                        'type'     => 'ValidationTextBox',
+                                        'name'     => 'Candidate_Filename',
+                                        'value'    => '',
+                                        'width'    => '400px',
+                                        'caption'  => 'Filename (empty = suggestion)',
+                                    ],
+                                ],
+                                'buttons' => [
+                                    [
+                                        'caption' => 'Mark for adding',
+                                        'onClick' => 'IPS_RequestAction($id, "MarkCandidate", json_encode(["id" => $Candidate_ID, "filename" => $Candidate_Filename, "mark" => true]));',
+                                    ],
+                                    [
+                                        'caption' => 'Remove mark',
+                                        'onClick' => 'IPS_RequestAction($id, "MarkCandidate", json_encode(["id" => $Candidate_ID, "filename" => $Candidate_Filename, "mark" => false]));',
+                                    ],
+                                ],
+                                'closeCaption' => 'Cancel',
+                            ],
+                        ],
+                        [
+                            'type'    => 'Button',
+                            'caption' => 'Transfer to repository',
+                            'confirm' => 'Write the changed and the marked scripts to the repository?',
+                            'onClick' => 'IPS_RequestAction($id, "TransferToRepository", "");',
+                        ],
+                    ],
+                ],
+            ],
+        ];
     }
 
     private function DeleteItem(string $filename)
@@ -1096,6 +1305,17 @@ class ScriptDeployment extends IPSModule
                 $this->UpdateFormField('ShowItem_List', 'values', json_encode($values));
                 $this->UpdateFormField('ShowItem_List', 'rowCount', $n_values);
                 break;
+            case 'CheckSource':
+                $this->CheckSource();
+                break;
+            case 'MarkCandidate':
+                $jparams = @json_decode($value, true);
+                $this->SendDebug(__FUNCTION__, 'ident=' . $ident . ', params=' . print_r($jparams, true), 0);
+                $this->MarkCandidate((int) ($jparams['id'] ?? 0), (string) ($jparams['filename'] ?? ''), (bool) ($jparams['mark'] ?? false));
+                break;
+            case 'TransferToRepository':
+                $this->TransferToRepository();
+                break;
             case 'Save2Media':
                 $jparams = json_decode($value, true);
                 $this->SendDebug(__FUNCTION__, 'ident=' . $ident . ', params=' . print_r($jparams, true), 0);
@@ -1531,6 +1751,13 @@ class ScriptDeployment extends IPSModule
             $newFile['location'] = $topFile['location'];
             $newFile['requires'] = $topFile['requires'] ?? [];
             $newFile['added'] = true;
+            // bereits verknüpft (z. B. auf dem Quellsystem nach der Übernahme ins Repository) => Verknüpfung erhalten
+            foreach ($oldFiles as $oldFile) {
+                if ($oldFile['filename'] == $topFile['filename'] && $this->IsValidID($oldFile['id']) && IPS_ObjectExists($oldFile['id'])) {
+                    $newFile['id'] = $oldFile['id'];
+                    break;
+                }
+            }
             $newFiles[] = $newFile;
 
             $msgV[] = 'added to repository';
@@ -1947,6 +2174,602 @@ class ScriptDeployment extends IPSModule
         }
 
         return true;
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Quellsystem: Pflege des lokalen Clones des Repositories
+
+    private function getRepositoryPath()
+    {
+        // vor dem Neuladen des Moduls gibt es die Eigenschaft noch nicht
+        $path = rtrim((string) @$this->ReadPropertyString('repository_path'), DIRECTORY_SEPARATOR);
+        return $path;
+    }
+
+    private function IsSourceSystem()
+    {
+        return $this->getRepositoryPath() != '';
+    }
+
+    private function CheckRepositoryPath(&$err)
+    {
+        $err = '';
+        $repoPath = $this->getRepositoryPath();
+        if ($repoPath == '') {
+            $err = 'no repository path';
+            return false;
+        }
+        $realRepo = realpath($repoPath);
+        if ($realRepo === false || is_dir($realRepo) == false) {
+            $err = 'repository path "' . $repoPath . '" does not exist';
+            return false;
+        }
+        // nicht mit den Arbeitsverzeichnissen des Moduls verwechseln (werden beim Entpacken gelöscht)
+        foreach ([self::$TOP_DIR, self::$CUR_DIR, self::$CHG_DIR, 'export'] as $sub) {
+            $p = realpath($this->getSubPath($sub));
+            if ($p !== false && ($realRepo == $p || strpos($realRepo . DIRECTORY_SEPARATOR, $p . DIRECTORY_SEPARATOR) === 0)) {
+                $err = 'repository path must not be inside the working directory "' . $sub . '"';
+                return false;
+            }
+        }
+        if (file_exists($realRepo . DIRECTORY_SEPARATOR . self::$DICTIONARY_FILE) == false) {
+            $err = 'missing ' . self::$DICTIONARY_FILE . ' in repository path';
+            return false;
+        }
+        if (is_dir($realRepo . DIRECTORY_SEPARATOR . self::$FILE_DIR) == false) {
+            $err = 'missing directory "' . self::$FILE_DIR . '" in repository path';
+            return false;
+        }
+        return true;
+    }
+
+    private function GetLocation4Object($objID)
+    {
+        // Position im Objektbaum = Ort der übergeordneten Kategorie (Format wie in der dictionary.json)
+        $parID = IPS_GetParent($objID);
+        return $parID == 0 ? '' : IPS_GetLocation($parID);
+    }
+
+    private function DetermineRequires($content)
+    {
+        $requires = [];
+        $mapping_function = $this->ReadPropertyString('mapping_function');
+        if ($mapping_function == '') {
+            return $requires;
+        }
+        $pattern = '/\b' . preg_quote($mapping_function, '/') . '\s*\(\s*([\'"])(.*?)\1\s*\)/u';
+        if (preg_match_all($pattern, (string) $content, $matches)) {
+            foreach ($matches[2] as $ident) {
+                if (in_array($ident, $requires) == false) {
+                    $requires[] = $ident;
+                }
+            }
+        }
+        return $requires;
+    }
+
+    private function SameRequires($a, $b)
+    {
+        $a = array_values(array_unique((array) $a));
+        $b = array_values(array_unique((array) $b));
+        sort($a);
+        sort($b);
+        return $a == $b;
+    }
+
+    private function SuggestFilename($name, $relPath, $usedFilenames)
+    {
+        $slug = function ($s)
+        {
+            $s = strtr($s, ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'Ä' => 'Ae', 'Ö' => 'Oe', 'Ü' => 'Ue', 'ß' => 'ss']);
+            $s = strtolower($s);
+            $s = preg_replace('/[^a-z0-9]+/', '-', $s);
+            return trim($s, '-');
+        };
+
+        $base = $slug($name);
+        if ($base == '') {
+            $base = 'script';
+        }
+        $candidates = [$base];
+        if ($relPath != '') {
+            $p = $slug(str_replace('\\', ' ', $relPath));
+            if ($p != '') {
+                $candidates[] = $p . '_' . $base;
+            }
+        }
+        foreach ($candidates as $c) {
+            if (in_array($c . '.php', $usedFilenames) == false) {
+                return $c . '.php';
+            }
+        }
+        $c = end($candidates);
+        for ($i = 2; ; $i++) {
+            if (in_array($c . '-' . $i . '.php', $usedFilenames) == false) {
+                return $c . '-' . $i . '.php';
+            }
+        }
+    }
+
+    private function GetSourceCategories()
+    {
+        $catIDs = [];
+        $list = @json_decode((string) @$this->ReadPropertyString('source_categories'), true);
+        foreach ((array) $list as $entry) {
+            $catID = (int) ($entry['categoryID'] ?? 0);
+            if ($catID > 0 && IPS_ObjectExists($catID)) {
+                $catIDs[] = $catID;
+            }
+        }
+        return $catIDs;
+    }
+
+    private function GetExcludedObjects()
+    {
+        $objIDs = [];
+        $list = @json_decode((string) @$this->ReadPropertyString('excluded_objects'), true);
+        foreach ((array) $list as $entry) {
+            $objID = (int) ($entry['objectID'] ?? 0);
+            if ($objID > 0) {
+                $objIDs[] = $objID;
+            }
+        }
+        return $objIDs;
+    }
+
+    private function IsExcluded($objID, $excludedIDs)
+    {
+        // das Objekt selbst oder eine übergeordnete Kategorie ist ausgeschlossen
+        while ($objID > 0) {
+            if (in_array($objID, $excludedIDs)) {
+                return true;
+            }
+            $objID = IPS_GetParent($objID);
+        }
+        return false;
+    }
+
+    private function CollectSourceState()
+    {
+        $repoPath = $this->getRepositoryPath();
+        $dict = $this->readDictonary($repoPath);
+        if ($dict === false) {
+            $dict = ['files' => []];
+        }
+        $dictFiles = $this->ValidateDictionaryFiles($dict, 'repository');
+
+        $usedFilenames = [];
+        foreach ($dictFiles as $dictFile) {
+            $usedFilenames[] = $dictFile['filename'];
+        }
+
+        $linkedIDs = [];
+        $linkedByFilename = [];
+        $unknownLinks = [];
+        foreach ($this->ReadFileList() as $file) {
+            $scriptID = (int) ($file['id'] ?? 0);
+            if ($this->IsValidID($scriptID) && IPS_ScriptExists($scriptID)) {
+                if (in_array($file['filename'], $usedFilenames)) {
+                    $linkedByFilename[$file['filename']] = $scriptID;
+                    $linkedIDs[] = $scriptID;
+                } else {
+                    // verknüpft, aber nicht (mehr) in der dictionary.json des Repositorys
+                    $unknownLinks[] = $file;
+                }
+            }
+        }
+
+        $pending = @json_decode((string) $this->GetBuffer('SourcePending'), true);
+        if (is_array($pending) == false) {
+            $pending = [];
+        }
+
+        $entries = [];
+        foreach ($dictFiles as $dictFile) {
+            $filename = $dictFile['filename'];
+            $entry = [
+                'filename' => $filename,
+                'name'     => $dictFile['name'],
+                'location' => $dictFile['location'],
+                'requires' => $dictFile['requires'],
+                'id'       => 0,
+                'states'   => [],
+            ];
+            if (isset($linkedByFilename[$filename]) == false) {
+                $entry['states'][] = 'not linked';
+                $entries[] = $entry;
+                continue;
+            }
+            $scriptID = $linkedByFilename[$filename];
+            $entry['id'] = $scriptID;
+
+            $content = IPS_GetScriptContent($scriptID);
+            $fname = $repoPath . DIRECTORY_SEPARATOR . self::$FILE_DIR . DIRECTORY_SEPARATOR . $filename;
+            if ($this->readFile($fname, $repoContent, $err) == false) {
+                $entry['states'][] = 'file missing';
+            } elseif (strcmp($content, $repoContent) != 0) {
+                $entry['states'][] = 'content changed';
+            }
+            $name = IPS_GetName($scriptID);
+            if ($name != $dictFile['name']) {
+                $entry['states'][] = 'name changed';
+                $entry['new_name'] = $name;
+            }
+            $location = $this->GetLocation4Object($scriptID);
+            if ($location != $dictFile['location']) {
+                $entry['states'][] = 'location changed';
+                $entry['new_location'] = $location;
+            }
+            $requires = $this->DetermineRequires($content);
+            if ($this->SameRequires($requires, $dictFile['requires']) == false) {
+                $entry['states'][] = 'requires changed';
+                $entry['new_requires'] = $requires;
+            }
+            $entries[] = $entry;
+        }
+
+        foreach ($unknownLinks as $file) {
+            $entries[] = [
+                'filename'   => $file['filename'],
+                'name'       => $file['name'],
+                'location'   => $file['location'],
+                'requires'   => $file['requires'] ?? [],
+                'id'         => $file['id'],
+                'states'     => ['not in repository'],
+                'unknown'    => true,
+            ];
+        }
+
+        $candidates = [];
+        $excludedIDs = $this->GetExcludedObjects();
+        foreach ($this->GetSourceCategories() as $catID) {
+            $objIDs = [];
+            $this->GetAllChildenIDs($catID, $objIDs);
+            foreach ($objIDs as $objID) {
+                if (IPS_ScriptExists($objID) == false || in_array($objID, $linkedIDs)) {
+                    continue;
+                }
+                $script = IPS_GetScript($objID);
+                if ($script['ScriptType'] != SCRIPTTYPE_PHP) {
+                    continue;
+                }
+                if ($this->IsExcluded($objID, $excludedIDs)) {
+                    continue;
+                }
+                $fnd = false;
+                foreach ($candidates as $c) {
+                    if ($c['id'] == $objID) {
+                        $fnd = true;
+                        break;
+                    }
+                }
+                if ($fnd) {
+                    continue;
+                }
+                $location = $this->GetLocation4Object($objID);
+                $catLocation = IPS_GetLocation($catID);
+                $relPath = $location == $catLocation ? '' : substr($location, strlen($catLocation) + 1);
+                $name = IPS_GetName($objID);
+                if (isset($pending[$objID])) {
+                    $filename = $pending[$objID];
+                } else {
+                    $filename = $this->SuggestFilename($name, $relPath, array_merge($usedFilenames, array_values($pending)));
+                }
+                $usedFilenames[] = $filename;
+                $candidates[] = [
+                    'id'       => $objID,
+                    'name'     => $name,
+                    'location' => $location,
+                    'filename' => $filename,
+                    'pending'  => isset($pending[$objID]),
+                ];
+            }
+        }
+
+        return [
+            'dict'       => $dict,
+            'entries'    => $entries,
+            'candidates' => $candidates,
+            'pending'    => $pending,
+        ];
+    }
+
+    private function build_values_Source($state)
+    {
+        $values = [];
+        foreach ($state['entries'] as $entry) {
+            if ($entry['states'] == []) {
+                continue;
+            }
+            $states = [];
+            foreach ($entry['states'] as $s) {
+                $states[] = $this->Translate($s);
+            }
+            $info = [];
+            if (isset($entry['new_name'])) {
+                $info[] = $this->Translate('Name') . ': ' . $entry['new_name'];
+            }
+            if (isset($entry['new_location'])) {
+                $info[] = $this->Translate('Location') . ': ' . $entry['new_location'];
+            }
+            if (isset($entry['new_requires'])) {
+                $info[] = 'requires: ' . implode(', ', $entry['new_requires']);
+            }
+            $values[] = [
+                'path'     => $entry['location'] . '\\' . $entry['name'],
+                'filename' => $entry['filename'],
+                'id'       => $entry['id'] ? ('#' . $entry['id']) : '',
+                'state'    => implode(', ', $states),
+                'info'     => implode('; ', $info),
+            ];
+        }
+        return $values;
+    }
+
+    private function build_values_Candidates($state)
+    {
+        $values = [];
+        foreach ($state['candidates'] as $c) {
+            $values[] = [
+                'path'     => ($c['location'] != '' ? $c['location'] . '\\' : '') . $c['name'],
+                'filename' => $c['filename'],
+                'id'       => '#' . $c['id'],
+                'state'    => $c['pending'] ? $this->Translate('marked for adding') : $this->Translate('new'),
+            ];
+        }
+        return $values;
+    }
+
+    private function build_options_Candidates($state)
+    {
+        $options = [];
+        foreach ($state['candidates'] as $c) {
+            $options[] = [
+                'caption' => '#' . $c['id'] . ' ' . ($c['location'] != '' ? $c['location'] . '\\' : '') . $c['name'] . ' → ' . $c['filename'] . ($c['pending'] ? ' (' . $this->Translate('marked for adding') . ')' : ''),
+                'value'   => $c['id'],
+            ];
+        }
+        if ($options == []) {
+            $options[] = [
+                'caption' => '-',
+                'value'   => 0,
+            ];
+        }
+        return $options;
+    }
+
+    private function CheckSource()
+    {
+        if ($this->CheckRepositoryPath($err) == false) {
+            $this->SendDebug(__FUNCTION__, $err, 0);
+            $this->PopupMessage($this->Translate('Repository') . ': ' . $err);
+            return false;
+        }
+        $state = $this->CollectSourceState();
+
+        $n_changed = 0;
+        foreach ($state['entries'] as $entry) {
+            if ($entry['states'] != []) {
+                $this->SendDebug(__FUNCTION__, 'filename=' . $entry['filename'] . ', scriptID=' . $entry['id'] . ', states=' . implode(',', $entry['states']), 0);
+                $n_changed++;
+            }
+        }
+        foreach ($state['candidates'] as $c) {
+            $this->SendDebug(__FUNCTION__, 'candidate ' . $c['id'] . ' "' . $c['location'] . '\\' . $c['name'] . '" => ' . $c['filename'] . ($c['pending'] ? ' (pending)' : ''), 0);
+        }
+        $this->SendDebug(__FUNCTION__, 'differences=' . $n_changed . ', candidates=' . count($state['candidates']), 0);
+
+        $values = $this->build_values_Source($state);
+        $this->UpdateFormField('SourceDifferences', 'values', json_encode($values));
+        $this->UpdateFormField('SourceDifferences', 'rowCount', max(1, min(count($values), 10)));
+        $values = $this->build_values_Candidates($state);
+        $this->UpdateFormField('SourceCandidates', 'values', json_encode($values));
+        $this->UpdateFormField('SourceCandidates', 'rowCount', max(1, min(count($values), 10)));
+        $options = $this->build_options_Candidates($state);
+        $this->UpdateFormField('Candidate_ID', 'options', json_encode($options));
+        $this->UpdateFormField('Candidate_ID', 'value', $options[0]['value']);
+        return true;
+    }
+
+    private function MarkCandidate(int $objID, string $filename, bool $mark)
+    {
+        $pending = @json_decode((string) $this->GetBuffer('SourcePending'), true);
+        if (is_array($pending) == false) {
+            $pending = [];
+        }
+        $state = $this->CollectSourceState();
+        $candidate = false;
+        foreach ($state['candidates'] as $c) {
+            if ($c['id'] == $objID) {
+                $candidate = $c;
+                break;
+            }
+        }
+        if ($candidate === false) {
+            $this->SendDebug(__FUNCTION__, 'object ' . $objID . ' is no candidate', 0);
+            return false;
+        }
+        if ($mark) {
+            $filename = trim($filename);
+            if ($filename == '') {
+                $filename = $candidate['filename'];
+            }
+            if (substr($filename, -4) != '.php') {
+                $filename .= '.php';
+            }
+            if ($this->IsValidFilename($filename) == false) {
+                $this->PopupMessage($this->TranslateFormat('Invalid filename "{$filename}"', ['{$filename}' => $filename]));
+                return false;
+            }
+            foreach ($state['entries'] as $entry) {
+                if ($entry['filename'] == $filename) {
+                    $this->PopupMessage($this->TranslateFormat('Filename "{$filename}" is already in use', ['{$filename}' => $filename]));
+                    return false;
+                }
+            }
+            foreach ($pending as $id => $fn) {
+                if ($id != $objID && $fn == $filename) {
+                    $this->PopupMessage($this->TranslateFormat('Filename "{$filename}" is already in use', ['{$filename}' => $filename]));
+                    return false;
+                }
+            }
+            $pending[$objID] = $filename;
+        } else {
+            unset($pending[$objID]);
+        }
+        $this->SetBuffer('SourcePending', json_encode($pending));
+        $this->SendDebug(__FUNCTION__, 'pending=' . print_r($pending, true), 0);
+        $this->CheckSource();
+        return true;
+    }
+
+    private function TransferToRepository()
+    {
+        if ($this->CheckRepositoryPath($err) == false) {
+            $this->SendDebug(__FUNCTION__, $err, 0);
+            $this->PopupMessage($this->Translate('Repository') . ': ' . $err);
+            return false;
+        }
+        if (IPS_SemaphoreEnter($this->SemaphoreID, self::$semaphoreTM) == false) {
+            $this->SendDebug(__FUNCTION__, 'repository is locked', 0);
+            return false;
+        }
+
+        $repoPath = $this->getRepositoryPath();
+        $filePath = $repoPath . DIRECTORY_SEPARATOR . self::$FILE_DIR;
+        $state = $this->CollectSourceState();
+        $dict = $state['dict'];
+
+        $msgs = [];
+        $changed = false;
+        $newDictFiles = [];
+        foreach ($state['entries'] as $entry) {
+            if ($entry['unknown'] ?? false) {
+                $msgs[] = $entry['filename'] . ': ' . $this->Translate('not in repository') . ' – ' . $this->Translate('ignored');
+                continue;
+            }
+            $dictFile = [
+                'filename' => $entry['filename'],
+                'location' => $entry['new_location'] ?? $entry['location'],
+                'name'     => $entry['new_name'] ?? $entry['name'],
+                'requires' => $entry['new_requires'] ?? $entry['requires'],
+            ];
+            if ($entry['id'] != 0 && (in_array('content changed', $entry['states']) || in_array('file missing', $entry['states']))) {
+                $content = IPS_GetScriptContent($entry['id']);
+                if ($this->writeFile($filePath . DIRECTORY_SEPARATOR . $entry['filename'], $content, true, $err) == false) {
+                    IPS_SemaphoreLeave($this->SemaphoreID);
+                    $this->PopupMessage($err);
+                    return false;
+                }
+                $msgs[] = $entry['filename'] . ': ' . $this->Translate('content');
+                $changed = true;
+            }
+            foreach (['name changed' => 'Name', 'location changed' => 'Location', 'requires changed' => 'requires'] as $s => $t) {
+                if (in_array($s, $entry['states'])) {
+                    $msgs[] = $entry['filename'] . ': ' . $this->Translate($t);
+                    $changed = true;
+                }
+            }
+            $newDictFiles[] = $dictFile;
+        }
+
+        $fileList = $this->ReadFileList();
+        foreach ($state['candidates'] as $c) {
+            if ($c['pending'] == false) {
+                continue;
+            }
+            $content = IPS_GetScriptContent($c['id']);
+            if ($this->writeFile($filePath . DIRECTORY_SEPARATOR . $c['filename'], $content, true, $err) == false) {
+                IPS_SemaphoreLeave($this->SemaphoreID);
+                $this->PopupMessage($err);
+                return false;
+            }
+            $requires = $this->DetermineRequires($content);
+            $newDictFiles[] = [
+                'filename' => $c['filename'],
+                'location' => $c['location'],
+                'name'     => $c['name'],
+                'requires' => $requires,
+            ];
+            $fileList[] = $this->NewFileListEntry($c['filename'], $c['name'], $c['location'], $c['id'], $requires);
+            $msgs[] = $c['filename'] . ': ' . $this->Translate('added');
+            $this->AddModuleActivity('add script ' . $c['id'] . ' as "' . $c['filename'] . '" to repository', 0);
+            $changed = true;
+        }
+
+        if ($changed == false) {
+            IPS_SemaphoreLeave($this->SemaphoreID);
+            $this->PopupMessage($this->Translate('Repository is up to date, nothing to transfer'));
+            return true;
+        }
+
+        // nicht geprüfte Einträge (z. B. ungültige) bleiben unverändert erhalten
+        foreach ((array) ($dict['files'] ?? []) as $f) {
+            $fnd = false;
+            foreach ($newDictFiles as $n) {
+                if (is_array($f) && ($f['filename'] ?? '') == $n['filename']) {
+                    $fnd = true;
+                    break;
+                }
+            }
+            if ($fnd == false) {
+                $newDictFiles[] = $f;
+            }
+        }
+
+        $dict['version'] = (int) ($dict['version'] ?? 0) + 1;
+        $dict['tstamp'] = time();
+        $dict['files'] = $newDictFiles;
+        $newDict = ['version' => $dict['version'], 'tstamp' => $dict['tstamp'], 'files' => $dict['files']];
+        foreach ($dict as $k => $v) {
+            if (isset($newDict[$k]) == false) {
+                $newDict[$k] = $v;
+            }
+        }
+        $data = json_encode($newDict, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . PHP_EOL;
+        if ($this->writeFile($repoPath . DIRECTORY_SEPARATOR . self::$DICTIONARY_FILE, $data, true, $err) == false) {
+            IPS_SemaphoreLeave($this->SemaphoreID);
+            $this->PopupMessage($err);
+            return false;
+        }
+
+        $this->WriteFileList($fileList);
+        $this->SetBuffer('SourcePending', '');
+
+        IPS_SemaphoreLeave($this->SemaphoreID);
+
+        foreach ($msgs as $m) {
+            $this->SendDebug(__FUNCTION__, $m, 0);
+        }
+        $this->AddModuleActivity('transfer to repository, version=' . $dict['version'] . ', changes=' . count($msgs), 0);
+
+        $this->CheckSource();
+        $msg = $this->TranslateFormat('Repository updated to version {$version}', ['{$version}' => $dict['version']]) . PHP_EOL . PHP_EOL
+            . implode(PHP_EOL, $msgs) . PHP_EOL . PHP_EOL
+            . $this->Translate('Commit and push the changes in the repository manually');
+        $this->PopupMessage($msg);
+        return true;
+    }
+
+    private function NewFileListEntry($filename, $name, $location, $id, $requires)
+    {
+        return [
+            'filename' => $filename,
+            'name'     => $name,
+            'location' => $location,
+            'id'       => $id,
+            'requires' => $requires,
+            'added'    => false,
+            'removed'  => false,
+            'lost'     => false,
+            'moved'    => false,
+            'orphan'   => false,
+            'missing'  => false,
+            'modified' => false,
+            'renamed'  => false,
+            'outdated' => false,
+            'unknown'  => false,
+        ];
     }
 
     private function ReadFileList()
