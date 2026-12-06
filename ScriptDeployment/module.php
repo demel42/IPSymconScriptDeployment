@@ -70,7 +70,10 @@ class ScriptDeployment extends IPSModule
         parent::MessageSink($timestamp, $senderID, $message, $data);
 
         if ($message == IPS_KERNELMESSAGE && $data[0] == KR_READY) {
-            $this->SetCheckTimer();
+            $module_disable = $this->ReadPropertyBoolean('module_disable');
+            if ($module_disable == false) {
+                $this->SetCheckTimer();
+            }
         }
     }
 
@@ -340,9 +343,9 @@ class ScriptDeployment extends IPSModule
         $values = $this->build_values_FileList();
         $n_values = count($values) > 0 ? min(count($values), 20) : 1;
 
-        $curVersion = isset($curDict['version']) ? $curDict['version'] : '';
+        $curVersion = $curDict['version'] ?? '';
         $curTimestamp = isset($curDict['tstamp']) ? date('d.m.Y H:i:s', (int) $curDict['tstamp']) : '';
-        $topVersion = isset($topDict['version']) ? $topDict['version'] : '';
+        $topVersion = $topDict['version'] ?? '';
         $topTimestamp = isset($topDict['tstamp']) ? date('d.m.Y H:i:s', (int) $topDict['tstamp']) : '';
 
         $files = $this->ReadFileList();
@@ -608,7 +611,7 @@ class ScriptDeployment extends IPSModule
             ],
         ];
 
-        $formActions[] = $this->GetInformationFormAction();
+        $formActions[] = $this->GetInformationFormAction(true);
         $formActions[] = $this->GetReferencesFormAction();
         $formActions[] = $this->GetModuleActivityFormAction();
 
@@ -622,7 +625,7 @@ class ScriptDeployment extends IPSModule
         $newFiles = [];
         $files = $this->ReadFileList();
         foreach ($files as $index => $file) {
-            $msgV = isset($msgFileV[$file['filename']]['msgV']) ? $msgFileV[$file['filename']]['msgV'] : [];
+            $msgV = $msgFileV[$file['filename']]['msgV'] ?? [];
 
             if ($file['filename'] != $filename) {
                 $newFiles[] = $file;
@@ -687,7 +690,7 @@ class ScriptDeployment extends IPSModule
 
         $files = $this->ReadFileList();
         foreach ($files as $index => $file) {
-            $msgV = isset($msgFileV[$file['filename']]['msgV']) ? $msgFileV[$file['filename']]['msgV'] : [];
+            $msgV = $msgFileV[$file['filename']]['msgV'] ?? [];
 
             if ($file['filename'] != $filename) {
                 continue;
@@ -796,7 +799,7 @@ class ScriptDeployment extends IPSModule
                     ZipArchive::ER_READ   => 'read error',
                     ZipArchive::ER_SEEK   => 'positioning error',
                 ];
-                $err = ' , error=' . (isset($zip_errors[$ret]) ? $zip_errors[$ret] : '#' . $ret);
+                $err = ' , error=' . ($zip_errors[$ret] ?? '#' . $ret);
             } else {
                 $err = '';
             }
@@ -850,16 +853,18 @@ class ScriptDeployment extends IPSModule
             return;
         }
 
+        // nächste zyklische Prüfung unabhängig vom Ergebnis dieser Prüfung
+        $this->SetCheckTimer();
+
         if (IPS_SemaphoreEnter($this->SemaphoreID, self::$semaphoreTM) == false) {
             $this->SendDebug(__FUNCTION__, 'repository is locked', 0);
-            return;
+            return false;
         }
 
         $url = $this->ReadPropertyString('url');
         if ($url != '') {
-            $this->SendDebug(__FUNCTION__, 'update from ' . $url, 0);
-            $content = file_get_contents($url);
-            if ($content != false) {
+            $content = $this->DownloadArchive($url);
+            if ($content !== false) {
                 $this->SetMediaContent(self::$TOP_ARCHIVE, $content);
             }
         }
@@ -913,9 +918,54 @@ class ScriptDeployment extends IPSModule
 
         IPS_SemaphoreLeave($this->SemaphoreID);
 
-        $this->SetCheckTimer();
-
         return $ret;
+    }
+
+    private function DownloadArchive($url)
+    {
+        $this->SendDebug(__FUNCTION__, 'update from ' . $this->MaskUrl($url), 0);
+
+        $ctx = stream_context_create([
+            'http' => [
+                'timeout'       => 60,
+                'ignore_errors' => true,
+            ],
+        ]);
+        $time_start = microtime(true);
+        $content = @file_get_contents($url, false, $ctx);
+        $duration = round(microtime(true) - $time_start, 2);
+
+        $httpcode = 0;
+        foreach ((array) ($http_response_header ?? []) as $h) {
+            if (preg_match('#^HTTP/\S+\s+([0-9]{3})#', $h, $r) === 1) {
+                $httpcode = (int) $r[1]; // nach Weiterleitungen gilt der letzte Status
+            }
+        }
+        $size = is_string($content) ? strlen($content) : 0;
+        $this->SendDebug(__FUNCTION__, ' => httpcode=' . $httpcode . ', size=' . $size . ', duration=' . $duration . 's', 0);
+
+        if ($content === false || $httpcode != 200) {
+            $err = $content === false ? 'download failed' : 'got http-code ' . $httpcode;
+            $this->SendDebug(__FUNCTION__, $err . ' => keep previous archive', 0);
+            $this->AddModuleActivity('download failed (' . $err . ')', 0);
+            return false;
+        }
+        if (substr($content, 0, 4) != "PK\x03\x04") {
+            $this->SendDebug(__FUNCTION__, 'content is not a zip archive => keep previous archive', 0);
+            $this->AddModuleActivity('download failed (no zip archive)', 0);
+            return false;
+        }
+        return $content;
+    }
+
+    private function MaskUrl($url)
+    {
+        $s = $this->MaskSecrets($url);
+        if ($this->GetUnmaskSecretsUntil() > 0) {
+            return $s;
+        }
+        // Zugangsdaten in der URL (https://user:token@host/...)
+        return preg_replace('#(://)[^/@\s]+@#', '$1***@', $s);
     }
 
     private function GetState4FileList()
@@ -988,7 +1038,7 @@ class ScriptDeployment extends IPSModule
 
                 $curPath = $this->getSubPath(self::$CUR_DIR);
                 $curDict = $this->readDictonary($curPath);
-                $curVersion = isset($curDict['version']) ? $curDict['version'] : '';
+                $curVersion = $curDict['version'] ?? '';
                 $curTimestamp = isset($curDict['tstamp']) ? date('d.m.Y H:i:s', (int) $curDict['tstamp']) : '';
                 $this->UpdateFormField('CurVersion', 'caption', $curVersion . ' (' . $curTimestamp . ')');
 
@@ -1085,33 +1135,6 @@ class ScriptDeployment extends IPSModule
         if ($r) {
             $this->SetValue($ident, $value);
         }
-    }
-
-    private function execute($cmd, &$output)
-    {
-        $this->SendDebug(__FUNCTION__, $cmd, 0);
-
-        $time_start = microtime(true);
-        $data = exec($cmd, $out, $exitcode);
-        $duration = round(microtime(true) - $time_start, 2);
-
-        $s = '';
-        foreach ($out as $s) {
-            $this->SendDebug(__FUNCTION__, '  ' . $s, 0);
-        }
-        if ($s != $data) {
-            $this->SendDebug(__FUNCTION__, '  ' . $data, 0);
-        }
-
-        if ($exitcode) {
-            $this->SendDebug(__FUNCTION__, ' ... failed with exitcode=' . $exitcode, 0);
-
-            $output = '';
-            return false;
-        }
-
-        $output = $out;
-        return true;
     }
 
     private function checkDir($path, $autoCreate)
@@ -1220,7 +1243,7 @@ class ScriptDeployment extends IPSModule
         if ($this->readFile($fname, $data, $err) == false) {
             return false;
         }
-        @$dict = json_decode($data, true);
+        $dict = @json_decode((string) $data, true);
         if ($dict == false) {
             $this->SendDebug(__FUNCTION__, 'invalid json (' . json_last_error_msg() . ') in file ' . $fname . ', data=' . $data, 0);
             return false;
@@ -1291,9 +1314,13 @@ class ScriptDeployment extends IPSModule
 
     private function Location2ParentChain($location, $createParents)
     {
-        $path = explode('\\', $location);
         $objID = 0;
         $parents = [$objID];
+        // leere Angabe = Wurzel des Objektbaums; leere Teile (z. B. doppelter Trenner) werden übergangen
+        $path = array_filter(explode('\\', (string) $location), function ($part)
+        {
+            return trim($part) != '';
+        });
         foreach ($path as $part) {
             $parID = $objID;
             @$objID = IPS_GetObjectIDByName($part, $parID);
@@ -1335,8 +1362,8 @@ class ScriptDeployment extends IPSModule
         }
         $this->SendDebug(__FUNCTION__, 'cur-dictionary=' . print_r($curDict, true), 0);
 
-        $curFiles = $curDict['files'];
-        $topFiles = $topDict['files'];
+        $curFiles = $this->ValidateDictionaryFiles($curDict, 'cur');
+        $topFiles = $this->ValidateDictionaryFiles($topDict, 'top');
 
         $oldFiles = $this->ReadFileList();
 
@@ -1376,7 +1403,7 @@ class ScriptDeployment extends IPSModule
 
         $newFiles = [];
         foreach ($curFiles as $curFile) {
-            $msgV = isset($msgFileV[$curFile['filename']]['msgV']) ? $msgFileV[$curFile['filename']]['msgV'] : [];
+            $msgV = $msgFileV[$curFile['filename']]['msgV'] ?? [];
 
             $fnd = false;
             foreach ($oldFiles as $oldFile) {
@@ -1443,7 +1470,7 @@ class ScriptDeployment extends IPSModule
             $newFile['requires'] = [];
             foreach ($topFiles as $topFile) {
                 if ($topFile['filename'] == $curFile['filename']) {
-                    $newFile['requires'] = isset($topFile['requires']) ? $topFile['requires'] : [];
+                    $newFile['requires'] = $topFile['requires'] ?? [];
                     break;
                 }
             }
@@ -1454,7 +1481,7 @@ class ScriptDeployment extends IPSModule
             // $this->SendDebug(__FUNCTION__, '2:'.print_r($msgFileV[$newFile['filename']], true),0);
         }
         foreach ($oldFiles as $oldFile) {
-            $msgV = isset($msgFileV[$oldFile['filename']]['msgV']) ? $msgFileV[$oldFile['filename']]['msgV'] : [];
+            $msgV = $msgFileV[$oldFile['filename']]['msgV'] ?? [];
 
             if ($oldFile['id'] == 0) {
                 continue;
@@ -1476,7 +1503,7 @@ class ScriptDeployment extends IPSModule
             $newFile['name'] = $oldFile['name'];
             $newFile['location'] = $oldFile['location'];
             $newFile['id'] = $oldFile['id'];
-            $newFile['requires'] = isset($oldFile['requires']) ? $oldFile['requires'] : [];
+            $newFile['requires'] = $oldFile['requires'] ?? [];
             $newFile['removed'] = true;
             $newFiles[] = $newFile;
 
@@ -1485,7 +1512,7 @@ class ScriptDeployment extends IPSModule
             // $this->SendDebug(__FUNCTION__, '3:'.print_r($msgFileV[$newFile['filename']], true),0);
         }
         foreach ($topFiles as $topFile) {
-            $msgV = isset($msgFileV[$topFile['filename']]['msgV']) ? $msgFileV[$topFile['filename']]['msgV'] : [];
+            $msgV = $msgFileV[$topFile['filename']]['msgV'] ?? [];
 
             $fnd = false;
             foreach ($newFiles as $newFile) {
@@ -1502,7 +1529,7 @@ class ScriptDeployment extends IPSModule
             $newFile['filename'] = $topFile['filename'];
             $newFile['name'] = $topFile['name'];
             $newFile['location'] = $topFile['location'];
-            $newFile['requires'] = isset($topFile['requires']) ? $topFile['requires'] : [];
+            $newFile['requires'] = $topFile['requires'] ?? [];
             $newFile['added'] = true;
             $newFiles[] = $newFile;
 
@@ -1511,7 +1538,7 @@ class ScriptDeployment extends IPSModule
             // $this->SendDebug(__FUNCTION__, '4:'.print_r($msgFileV[$newFile['filename']], true),0);
         }
         foreach ($newFiles as $index => $newFile) {
-            $msgV = isset($msgFileV[$newFile['filename']]['msgV']) ? $msgFileV[$newFile['filename']]['msgV'] : [];
+            $msgV = $msgFileV[$newFile['filename']]['msgV'] ?? [];
 
             $scriptID = $newFile['id'];
             if ($scriptID == 0) {
@@ -1546,9 +1573,20 @@ class ScriptDeployment extends IPSModule
             // $this->SendDebug(__FUNCTION__, '6:'.print_r($msgFileV[$newFile['filename']], true),0);
         }
         $mapping_function = $this->ReadPropertyString('mapping_function');
+        if ($mapping_function != '' && function_exists($mapping_function) == false) {
+            $this->SendDebug(__FUNCTION__, 'mapping function "' . $mapping_function . '" not found (missing __autoload.php?)', 0);
+            $this->AddModuleActivity('mapping function "' . $mapping_function . '" not found', 0);
+            // alle geforderten Schlüsselworte gelten als unbekannt
+            foreach ($newFiles as $index => $newFile) {
+                if ($newFile['id'] != 0 && $newFile['requires'] != []) {
+                    $newFiles[$index]['unknown'] = $newFile['requires'];
+                }
+            }
+            $mapping_function = '';
+        }
         if ($mapping_function != '') {
             foreach ($newFiles as $index => $newFile) {
-                $msgV = isset($msgFileV[$newFile['filename']]['msgV']) ? $msgFileV[$newFile['filename']]['msgV'] : [];
+                $msgV = $msgFileV[$newFile['filename']]['msgV'] ?? [];
 
                 $scriptID = $newFile['id'];
                 if ($scriptID == 0) {
@@ -1577,23 +1615,7 @@ class ScriptDeployment extends IPSModule
 
         $this->WriteFileList($newFiles);
 
-        $sys = IPS_GetKernelPlatform();
-        switch ($sys) {
-            case 'Ubuntu':
-            case 'Raspberry Pi':
-            case 'Docker':
-            case 'Ubuntu (Docker)':
-            case 'Raspberry Pi (Docker)':
-                $diff_cmd = 'diff -ru';
-                break;
-            case 'SymBox':
-                $diff_cmd = 'diff -r';
-                break;
-            default:
-                $diff_cmd = '';
-                break;
-        }
-
+        $diff_cmd = $this->getDiffCommand();
         if ($diff_cmd == '') {
             $this->SendDebug(__FUNCTION__, 'no diff command, no patch file', 0);
             return true;
@@ -1643,12 +1665,47 @@ class ScriptDeployment extends IPSModule
         return true;
     }
 
+    private function IsValidFilename($filename)
+    {
+        // nur reine Dateinamen, kein Pfad
+        if (is_string($filename) == false || $filename == '' || $filename == '.' || $filename == '..') {
+            return false;
+        }
+        return basename($filename) == $filename && strpos($filename, '\\') === false;
+    }
+
+    private function ValidateDictionaryFiles($dict, $what)
+    {
+        $files = [];
+        foreach ((array) ($dict['files'] ?? []) as $file) {
+            if (is_array($file) == false) {
+                $this->SendDebug(__FUNCTION__, $what . ': invalid entry ' . print_r($file, true), 0);
+                continue;
+            }
+            $filename = $file['filename'] ?? '';
+            if ($this->IsValidFilename($filename) == false) {
+                $this->SendDebug(__FUNCTION__, $what . ': invalid filename "' . print_r($filename, true) . '" => ignored', 0);
+                $this->AddModuleActivity('ignore entry with invalid filename', 0);
+                continue;
+            }
+            $file['name'] = (string) ($file['name'] ?? '');
+            $file['location'] = (string) ($file['location'] ?? '');
+            $file['requires'] = (array) ($file['requires'] ?? []);
+            if ($file['name'] == '') {
+                $this->SendDebug(__FUNCTION__, $what . ': missing name for "' . $filename . '" => ignored', 0);
+                continue;
+            }
+            $files[] = $file;
+        }
+        return $files;
+    }
+
     private function SearchMissing()
     {
         $msgFileV = [];
         $files = $this->ReadFileList();
         foreach ($files as $index => $file) {
-            $msgV = isset($msgFileV[$file['filename']]['msgV']) ? $msgFileV[$file['filename']]['msgV'] : [];
+            $msgV = $msgFileV[$file['filename']]['msgV'] ?? [];
 
             if ($file['id'] != 0) {
                 continue;
@@ -1696,8 +1753,14 @@ class ScriptDeployment extends IPSModule
         }
 
         $content = $this->GetMediaContent(self::$TOP_ARCHIVE);
+        if ($content == '') {
+            $this->SendDebug(__FUNCTION__, 'no archive of the new version', 0);
+            IPS_SemaphoreLeave($this->SemaphoreID);
+            return false;
+        }
         $this->SetMediaContent(self::$CUR_ARCHIVE, $content);
         if ($this->SyncRepository(self::$CUR_DIR) == false) {
+            IPS_SemaphoreLeave($this->SemaphoreID);
             return false;
         }
 
@@ -1709,7 +1772,7 @@ class ScriptDeployment extends IPSModule
 
         $files = $this->ReadFileList();
         foreach ($files as $index => $file) {
-            $msgV = isset($msgFileV[$file['filename']]['msgV']) ? $msgFileV[$file['filename']]['msgV'] : [];
+            $msgV = $msgFileV[$file['filename']]['msgV'] ?? [];
 
             $curContent = '';
             if ($file['missing'] !== false || $file['modified'] !== false) {
@@ -1765,7 +1828,7 @@ class ScriptDeployment extends IPSModule
                 foreach ($nV as $n) {
                     if ($n == $name) {
                         $idx = 1;
-                    } elseif (preg_match('/' . $name . ' \(([0-9]+)\)$/', $n, $r)) {
+                    } elseif (preg_match('/^' . preg_quote($name, '/') . ' \(([0-9]+)\)$/', $n, $r)) {
                         $idx = $r[1];
                     }
                 }
@@ -1867,7 +1930,7 @@ class ScriptDeployment extends IPSModule
         $lines = explode(PHP_EOL, $info);
         foreach ($lines as $line) {
             foreach ($keywords as $keyword) {
-                if (preg_match('/^' . $this->Translate($keyword) . ': /', $line)) {
+                if (preg_match('/^' . preg_quote($this->Translate($keyword), '/') . ': /', $line)) {
                     $line = '';
                     break;
                 }
@@ -1889,7 +1952,7 @@ class ScriptDeployment extends IPSModule
     private function ReadFileList()
     {
         $s = $this->GetMediaContent(self::$FILE_LIST);
-        @$files = json_decode((string) $s, true);
+        $files = @json_decode((string) $s, true);
         if ($files == false) {
             $files = [];
         }
@@ -2077,24 +2140,36 @@ class ScriptDeployment extends IPSModule
         return true;
     }
 
-    private function diffFiles($from, $to, &$diff)
+    private function getDiffCommand()
     {
         $sys = IPS_GetKernelPlatform();
         switch ($sys) {
             case 'Ubuntu':
             case 'Raspberry Pi':
             case 'Docker':
-                $cmd = 'diff -ru ' . $from . ' ' . $to;
-                break;
-            case 'SymBox':
             case 'Ubuntu (Docker)':
             case 'Raspberry Pi (Docker)':
-                $cmd = 'diff -r ' . $from . ' ' . $to;
+                $diff_cmd = 'diff -ru';
+                break;
+            case 'SymBox':
+                $diff_cmd = 'diff -r';
                 break;
             default:
-                $cmd = '';
+                $diff_cmd = '';
                 break;
         }
+        return $diff_cmd;
+    }
+
+    private function diffFiles($from, $to, &$diff)
+    {
+        $diff = '';
+        $diff_cmd = $this->getDiffCommand();
+        if ($diff_cmd == '') {
+            $this->SendDebug(__FUNCTION__, 'no diff command available', 0);
+            return false;
+        }
+        $cmd = $diff_cmd . ' ' . escapeshellarg($from) . ' ' . escapeshellarg($to);
 
         $_to = substr($to, strlen($this->getBasePath()) + 1);
 
