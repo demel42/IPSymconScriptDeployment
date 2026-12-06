@@ -1723,6 +1723,23 @@ class ScriptDeployment extends IPSModule
                 continue;
             }
 
+            // schon übernommen (noch in cur bzw. doppelter Eintrag in der alten Liste) => nur markieren, nicht erneut anhängen
+            $idx = false;
+            foreach ($newFiles as $i => $f) {
+                if ($f['filename'] == $oldFile['filename']) {
+                    $idx = $i;
+                    break;
+                }
+            }
+            if ($idx !== false) {
+                if ($newFiles[$idx]['removed'] == false) {
+                    $newFiles[$idx]['removed'] = true;
+                    $msgV[] = 'removed in repository';
+                    $msgFileV[$oldFile['filename']] = ['file' => $newFiles[$idx], 'msgV' => $msgV];
+                }
+                continue;
+            }
+
             $newFile = $dflt;
             $newFile['filename'] = $oldFile['filename'];
             $newFile['name'] = $oldFile['name'];
