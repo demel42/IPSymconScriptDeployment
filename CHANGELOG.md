@@ -1,5 +1,13 @@
 # Versions-Historie
 
+- 1.8.1 @ 07.12.2026 14:46
+  - Fix: Quellsystem: „Skript ins Paket aufnehmen“ nur bei markiertem Eintrag und für das markierte Skript (statt Auswahlliste)
+  - Änderung: Quellsystem: vorgemerkte Skripte stehen in der Liste der Änderungen (dort „Vormerkung entfernen“); die Listen werden beim Aufklappen des Bereichs ermittelt und wachsen bis 20 Zeilen
+  - Fix: Quellsystem: eine direkt im Clone umbenannte Datei wird dem bisher verknüpften Skript zugeordnet; „Ins Repository übernehmen“ stellt die Verknüpfung um
+  - Neu: Quellsystem: Eintrag „nicht im Repository“ kann aus der Liste gelöscht werden
+  - Änderung: Quellsystem: Vorschlag des Dateinamens behält Groß-/Kleinschreibung bei
+  - Änderung: Höhe der Tabelle der ausgeschlossenen Objekte
+
 - 1.8 @ 06.12.2026 17:28
   - Neu: „Änderungen anzeigen“ zeigt bei geänderten bzw. aktualisierbaren Skripten die Unterschiede an
   - Fix: ein im Repository gelöschtes, aber noch installiertes Skript wurde bei jeder Prüfung erneut in die Liste aufgenommen

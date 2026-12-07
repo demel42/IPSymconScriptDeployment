@@ -123,6 +123,11 @@
 			"ignored": "ignoriert",
 			"content changed": "Inhalt geändert",
 			"name changed": "Name geändert",
+			"filename changed": "Dateiname geändert (im Repository umbenannt)",
+			"previous filename": "bisheriger Dateiname",
+			"Delete entry": "Eintrag löschen",
+			"Delete the entry from the list of scripts? The script itself remains unchanged.":
+				"Eintrag aus der Liste der Skripte löschen? Das Skript selbst bleibt unverändert.",
 			"location changed": "Position geändert",
 			"requires changed": "requires geändert",
 			"marked for adding": "zur Aufnahme vorgemerkt",

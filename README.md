@@ -126,13 +126,15 @@ den markierten Eintrag mit einem vorhandenen Skript verknüpfen
 - **Eintrag löschen**<br>
 Fehlerhaften Eintrag in der Liste der Dateien händisch löschen
 
-_nur auf dem Quellsystem (Bereich „Quellsystem: Pflege des Repositorys“):_
+_nur auf dem Quellsystem (Bereich „Quellsystem: Pflege des Repositorys“, wird beim Aufklappen geprüft):_
 - **Quelle prüfen**<br>
-vergleicht die verknüpften Skripte mit dem Clone (Inhalt, Name, Position im Objektbaum, _requires_) und listet die Skripte der angegebenen Kategorien, die noch nicht zum Paket gehören. _requires_ wird aus den Aufrufen der Mapping-Funktion ermittelt (z. B. `GetLocalConfig('GLOBAL_HELPER')`).
+vergleicht die verknüpften Skripte mit dem Clone (Inhalt, Name, Position im Objektbaum, _requires_) und listet die Skripte der angegebenen Kategorien, die noch nicht zum Paket gehören. Wurde eine Datei direkt im Clone umbenannt (Datei und _dictionary.json_), wird sie anhand des Dateinamens (ohne Groß-/Kleinschreibung) bzw. Name und Position dem bisher verknüpften Skript zugeordnet und als _Dateiname geändert_ angezeigt.
+- **Eintrag löschen**<br>
+nur bei markiertem Eintrag mit Zustand _nicht im Repository_: den Eintrag aus der Liste der Skripte (Verknüpfung) entfernen, das Skript selbst bleibt unverändert – zur Bereinigung, z. B. nach einem Vertipper beim Dateinamen. _requires_ wird aus den Aufrufen der Mapping-Funktion ermittelt (z. B. `GetLocalConfig('GLOBAL_HELPER')`).
 - **Skript ins Paket aufnehmen**<br>
-für ein in der Liste markiertes Skript: Dateiname festlegen (Vorschlag aus Namen bzw. Kategorie, eindeutig im Paket) und zur Aufnahme vormerken. Der Dateiname ist der Schlüssel des Skripts auf allen Systemen und sollte später nicht mehr geändert werden.
+nur bei markiertem Eintrag in der Liste der noch nicht aufgenommenen Skripte: Dateiname festlegen (Vorschlag aus dem Namen, Groß-/Kleinschreibung bleibt erhalten, andere Zeichen wie Punkte werden zu `-`; bei Bedarf mit Kategorie davor; eindeutig im Paket, auch ohne Unterscheidung von Groß-/Kleinschreibung) und zur Aufnahme vormerken; vorgemerkte Skripte stehen danach in der oberen Liste (_zur Aufnahme vorgemerkt_), dort lässt sich die Vormerkung per **Vormerkung entfernen** wieder zurücknehmen. Der Dateiname ist der Schlüssel des Skripts auf allen Systemen und sollte später nicht mehr geändert werden.
 - **Ins Repository übernehmen**<br>
-schreibt geänderte und vorgemerkte Skripte nach _files_, aktualisiert _dictionary.json_ (Name, Position, _requires_, neue Einträge), erhöht die Version um 1 und setzt den Zeitpunkt; neu aufgenommene Skripte werden gleich verknüpft. Commit und Push erfolgen danach von Hand im Clone.
+schreibt geänderte und vorgemerkte Skripte nach _files_, aktualisiert _dictionary.json_ (Name, Position, _requires_, neue Einträge), erhöht die Version um 1 und setzt den Zeitpunkt; neu aufgenommene Skripte werden gleich verknüpft, bei umbenannten Dateien wird die Verknüpfung auf den neuen Dateinamen umgestellt. Commit und Push erfolgen danach von Hand im Clone.
 
 Die Identifikation der Skripte erfolgt über den Skript-Dateinamen (in dem Archiv) sowie der Verknüpfung mit dem IPS-Skriptobjekt - festgehalten werden die in einem Medienobjekt _Liste der Skripte_.
 Sollte diese Datei gelöscht werden, muss sie wieder erstellt werden (mittels der obigen Funktionen aber gut möglich).

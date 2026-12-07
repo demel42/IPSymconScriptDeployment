@@ -271,7 +271,7 @@ class ScriptDeployment extends IPSModule
                     'type'     => 'List',
                     'name'     => 'excluded_objects',
                     'caption'  => 'Excluded scripts or categories',
-                    'rowCount' => 3,
+                    'rowCount' => 10,
                     'add'      => true,
                     'delete'   => true,
                     'columns'  => [
@@ -720,142 +720,175 @@ class ScriptDeployment extends IPSModule
 
     private function GetSourceFormAction()
     {
-        $diffValues = [];
-        $candValues = [];
-        if ($this->CheckRepositoryPath($err)) {
-            $state = $this->CollectSourceState();
-            $diffValues = $this->build_values_Source($state);
-            $candValues = $this->build_values_Candidates($state);
-        } else {
-            $this->SendDebug(__FUNCTION__, $err, 0);
-        }
+        // Inhalt der Listen wird beim Aufklappen ermittelt (wie bei den Referenzen in CommonStubs)
+        $onClick_Candidates = 'IPS_RequestAction($id, "SelectCandidate", json_encode($SourceCandidates));';
+        $onClick_Differences = 'IPS_RequestAction($id, "SelectDifference", json_encode($SourceDifferences));';
 
-        $candOptions = $this->build_options_Candidates($state ?? ['candidates' => []]);
-
-        return [
-            'type'      => 'ExpansionPanel',
-            'caption'   => 'Source system: maintenance of the repository',
-            'expanded'  => false,
-            'items'     => [
-                [
-                    'type'    => 'Button',
-                    'caption' => 'Check source',
-                    'onClick' => 'IPS_RequestAction($id, "CheckSource", "");',
-                ],
-                [
-                    'type'     => 'List',
-                    'name'     => 'SourceDifferences',
-                    'caption'  => 'Differences between scripts and repository',
-                    'columns'  => [
-                        [
-                            'name'     => 'path',
-                            'width'    => 'auto',
-                            'caption'  => 'Path',
-                        ],
-                        [
-                            'name'     => 'state',
-                            'width'    => '250px',
-                            'caption'  => 'State',
-                        ],
-                        [
-                            'name'     => 'info',
-                            'width'    => '300px',
-                            'caption'  => 'New value',
-                        ],
-                        [
-                            'name'     => 'filename',
-                            'width'    => '250px',
-                            'caption'  => 'Filename',
-                        ],
-                        [
-                            'name'     => 'id',
-                            'width'    => '80px',
-                            'caption'  => 'ObjectID',
-                        ],
+        $items = [
+            [
+                'type'    => 'Button',
+                'caption' => 'Check source',
+                'onClick' => 'IPS_RequestAction($id, "CheckSource", "");',
+            ],
+            [
+                'type'     => 'List',
+                'name'     => 'SourceDifferences',
+                'caption'  => 'Differences between scripts and repository',
+                'columns'  => [
+                    [
+                        'name'     => 'path',
+                        'width'    => 'auto',
+                        'caption'  => 'Path',
+                        'onClick'  => $onClick_Differences,
                     ],
-                    'add'      => false,
-                    'delete'   => false,
-                    'values'   => $diffValues,
-                    'rowCount' => max(1, min(count($diffValues), 10)),
-                ],
-                [
-                    'type'     => 'List',
-                    'name'     => 'SourceCandidates',
-                    'caption'  => 'Scripts not yet in the package',
-                    'columns'  => [
-                        [
-                            'name'     => 'path',
-                            'width'    => 'auto',
-                            'caption'  => 'Path',
-                        ],
-                        [
-                            'name'     => 'filename',
-                            'width'    => '250px',
-                            'caption'  => 'Filename',
-                        ],
-                        [
-                            'name'     => 'state',
-                            'width'    => '200px',
-                            'caption'  => 'State',
-                        ],
-                        [
-                            'name'     => 'id',
-                            'width'    => '80px',
-                            'caption'  => 'ObjectID',
-                        ],
+                    [
+                        'name'     => 'state',
+                        'width'    => '250px',
+                        'caption'  => 'State',
+                        'onClick'  => $onClick_Differences,
                     ],
-                    'add'      => false,
-                    'delete'   => false,
-                    'values'   => $candValues,
-                    'rowCount' => max(1, min(count($candValues), 10)),
+                    [
+                        'name'     => 'info',
+                        'width'    => '300px',
+                        'caption'  => 'New value',
+                        'onClick'  => $onClick_Differences,
+                    ],
+                    [
+                        'name'     => 'filename',
+                        'width'    => '250px',
+                        'caption'  => 'Filename',
+                        'onClick'  => $onClick_Differences,
+                    ],
+                    [
+                        'name'     => 'id',
+                        'width'    => '80px',
+                        'caption'  => 'ObjectID',
+                        'onClick'  => $onClick_Differences,
+                    ],
                 ],
-                [
-                    'type'    => 'RowLayout',
-                    'items'   => [
-                        [
-                            'type'     => 'PopupButton',
-                            'caption'  => 'Add script to package',
-                            'popup'    => [
-                                'caption'   => 'Add script to package',
-                                'items'     => [
-                                    [
-                                        'type'     => 'Select',
-                                        'name'     => 'Candidate_ID',
-                                        'caption'  => 'Script',
-                                        'width'    => '800px',
-                                        'options'  => $candOptions,
-                                        'value'    => $candOptions[0]['value'],
-                                    ],
-                                    [
-                                        'type'     => 'ValidationTextBox',
-                                        'name'     => 'Candidate_Filename',
-                                        'value'    => '',
-                                        'width'    => '400px',
-                                        'caption'  => 'Filename (empty = suggestion)',
-                                    ],
-                                ],
-                                'buttons' => [
-                                    [
-                                        'caption' => 'Mark for adding',
-                                        'onClick' => 'IPS_RequestAction($id, "MarkCandidate", json_encode(["id" => $Candidate_ID, "filename" => $Candidate_Filename, "mark" => true]));',
-                                    ],
-                                    [
-                                        'caption' => 'Remove mark',
-                                        'onClick' => 'IPS_RequestAction($id, "MarkCandidate", json_encode(["id" => $Candidate_ID, "filename" => $Candidate_Filename, "mark" => false]));',
-                                    ],
-                                ],
-                                'closeCaption' => 'Cancel',
-                            ],
-                        ],
-                        [
-                            'type'    => 'Button',
-                            'caption' => 'Transfer to repository',
-                            'confirm' => 'Write the changed and the marked scripts to the repository?',
-                            'onClick' => 'IPS_RequestAction($id, "TransferToRepository", "");',
-                        ],
+                'add'      => false,
+                'delete'   => false,
+                'values'   => [],
+                'rowCount' => 1,
+            ],
+            [
+                'type'    => 'RowLayout',
+                'items'   => [
+                    [
+                        'type'     => 'Button',
+                        'name'     => 'SourceDifferences_Delete',
+                        'caption'  => 'Delete entry',
+                        'visible'  => false,
+                        'confirm'  => 'Delete the entry from the list of scripts? The script itself remains unchanged.',
+                        'onClick'  => 'IPS_RequestAction($id, "DeleteSourceEntry", json_encode($SourceDifferences));',
+                    ],
+                    [
+                        'type'     => 'Button',
+                        'name'     => 'SourceDifferences_Unmark',
+                        'caption'  => 'Remove mark',
+                        'visible'  => false,
+                        'onClick'  => 'IPS_RequestAction($id, "MarkCandidate", json_encode(["id" => $SourceDifferences["objid"], "filename" => "", "mark" => false]));',
                     ],
                 ],
             ],
+            [
+                'type'     => 'List',
+                'name'     => 'SourceCandidates',
+                'caption'  => 'Scripts not yet in the package',
+                'columns'  => [
+                    [
+                        'name'     => 'path',
+                        'width'    => 'auto',
+                        'caption'  => 'Path',
+                        'onClick'  => $onClick_Candidates,
+                    ],
+                    [
+                        'name'     => 'filename',
+                        'width'    => '250px',
+                        'caption'  => 'Filename',
+                        'onClick'  => $onClick_Candidates,
+                    ],
+                    [
+                        'name'     => 'state',
+                        'width'    => '200px',
+                        'caption'  => 'State',
+                        'onClick'  => $onClick_Candidates,
+                    ],
+                    [
+                        'name'     => 'id',
+                        'width'    => '80px',
+                        'caption'  => 'ObjectID',
+                        'onClick'  => $onClick_Candidates,
+                    ],
+                ],
+                'add'      => false,
+                'delete'   => false,
+                'values'   => [],
+                'rowCount' => 1,
+            ],
+            [
+                'type'    => 'RowLayout',
+                'items'   => [
+                    [
+                        'type'     => 'PopupButton',
+                        'name'     => 'Candidate_Popup',
+                        'caption'  => 'Add script to package',
+                        'visible'  => false,
+                        'popup'    => [
+                            'caption'   => 'Add script to package',
+                            'items'     => [
+                                [
+                                    'type'     => 'NumberSpinner',
+                                    'name'     => 'Candidate_ID',
+                                    'value'    => 0,
+                                    'visible'  => false,
+                                ],
+                                [
+                                    'type'     => 'ValidationTextBox',
+                                    'name'     => 'Candidate_Path',
+                                    'caption'  => 'Script',
+                                    'value'    => '',
+                                    'width'    => '800px',
+                                    'enabled'  => false,
+                                ],
+                                [
+                                    'type'     => 'ValidationTextBox',
+                                    'name'     => 'Candidate_Filename',
+                                    'value'    => '',
+                                    'width'    => '400px',
+                                    'caption'  => 'Filename (empty = suggestion)',
+                                ],
+                            ],
+                            'buttons' => [
+                                [
+                                    'caption' => 'Mark for adding',
+                                    'onClick' => 'IPS_RequestAction($id, "MarkCandidate", json_encode(["id" => $Candidate_ID, "filename" => $Candidate_Filename, "mark" => true]));',
+                                ],
+                            ],
+                            'closeCaption' => 'Cancel',
+                        ],
+                    ],
+                    [
+                        'type'    => 'Button',
+                        'caption' => 'Transfer to repository',
+                        'confirm' => 'Write the changed and the marked scripts to the repository?',
+                        'onClick' => 'IPS_RequestAction($id, "TransferToRepository", "");',
+                    ],
+                ],
+            ],
+        ];
+
+        return [
+            'type'     => 'ExpansionPanel',
+            'caption'  => 'Source system: maintenance of the repository',
+            'items'    => [
+                [
+                    'type'    => 'ColumnLayout',
+                    'items'   => $items,
+                ],
+            ],
+            'expanded' => false,
+            'onClick'  => 'IPS_RequestAction($id, "CheckSource", "");',
         ];
     }
 
@@ -1345,6 +1378,21 @@ class ScriptDeployment extends IPSModule
                 break;
             case 'CheckSource':
                 $this->CheckSource();
+                break;
+            case 'SelectDifference':
+                $jparams = @json_decode($value, true);
+                $this->SendDebug(__FUNCTION__, 'ident=' . $ident . ', params=' . print_r($jparams, true), 0);
+                $this->SelectDifference(is_array($jparams) ? $jparams : []);
+                break;
+            case 'DeleteSourceEntry':
+                $jparams = @json_decode($value, true);
+                $this->SendDebug(__FUNCTION__, 'ident=' . $ident . ', params=' . print_r($jparams, true), 0);
+                $this->DeleteSourceEntry(is_array($jparams) ? $jparams : []);
+                break;
+            case 'SelectCandidate':
+                $jparams = @json_decode($value, true);
+                $this->SendDebug(__FUNCTION__, 'ident=' . $ident . ', params=' . print_r($jparams, true), 0);
+                $this->SelectCandidate(is_array($jparams) ? $jparams : []);
                 break;
             case 'MarkCandidate':
                 $jparams = @json_decode($value, true);
@@ -2317,8 +2365,7 @@ class ScriptDeployment extends IPSModule
         $slug = function ($s)
         {
             $s = strtr($s, ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'Ä' => 'Ae', 'Ö' => 'Oe', 'Ü' => 'Ue', 'ß' => 'ss']);
-            $s = strtolower($s);
-            $s = preg_replace('/[^a-z0-9]+/', '-', $s);
+            $s = preg_replace('/[^A-Za-z0-9]+/', '-', $s);
             return trim($s, '-');
         };
 
@@ -2333,14 +2380,16 @@ class ScriptDeployment extends IPSModule
                 $candidates[] = $p . '_' . $base;
             }
         }
+        // eindeutig auch ohne Unterscheidung von Groß-/Kleinschreibung
+        $used = array_map('strtolower', $usedFilenames);
         foreach ($candidates as $c) {
-            if (in_array($c . '.php', $usedFilenames) == false) {
+            if (in_array(strtolower($c . '.php'), $used) == false) {
                 return $c . '.php';
             }
         }
         $c = end($candidates);
         for ($i = 2; ; $i++) {
-            if (in_array($c . '-' . $i . '.php', $usedFilenames) == false) {
+            if (in_array(strtolower($c . '-' . $i . '.php'), $used) == false) {
                 return $c . '-' . $i . '.php';
             }
         }
@@ -2431,9 +2480,32 @@ class ScriptDeployment extends IPSModule
                 'states'   => [],
             ];
             if (isset($linkedByFilename[$filename]) == false) {
-                $entry['states'][] = 'not linked';
-                $entries[] = $entry;
-                continue;
+                // im Repository umbenannte Datei: verknüpfter Eintrag mit gleichem Dateinamen (ohne Groß-/Kleinschreibung) bzw. gleichem Namen und Ort
+                $renamed = false;
+                foreach ($unknownLinks as $idx => $file) {
+                    if (strcasecmp($file['filename'], $filename) == 0) {
+                        $renamed = $idx;
+                        break;
+                    }
+                }
+                if ($renamed === false) {
+                    foreach ($unknownLinks as $idx => $file) {
+                        if ($file['name'] == $dictFile['name'] && $file['location'] == $dictFile['location']) {
+                            $renamed = $idx;
+                            break;
+                        }
+                    }
+                }
+                if ($renamed === false) {
+                    $entry['states'][] = 'not linked';
+                    $entries[] = $entry;
+                    continue;
+                }
+                $entry['states'][] = 'filename changed';
+                $entry['old_filename'] = $unknownLinks[$renamed]['filename'];
+                $linkedByFilename[$filename] = (int) $unknownLinks[$renamed]['id'];
+                $linkedIDs[] = (int) $unknownLinks[$renamed]['id'];
+                unset($unknownLinks[$renamed]);
             }
             $scriptID = $linkedByFilename[$filename];
             $entry['id'] = $scriptID;
@@ -2541,6 +2613,9 @@ class ScriptDeployment extends IPSModule
                 $states[] = $this->Translate($s);
             }
             $info = [];
+            if (isset($entry['old_filename'])) {
+                $info[] = $this->Translate('previous filename') . ': ' . $entry['old_filename'];
+            }
             if (isset($entry['new_name'])) {
                 $info[] = $this->Translate('Name') . ': ' . $entry['new_name'];
             }
@@ -2556,6 +2631,25 @@ class ScriptDeployment extends IPSModule
                 'id'       => $entry['id'] ? ('#' . $entry['id']) : '',
                 'state'    => implode(', ', $states),
                 'info'     => implode('; ', $info),
+                'unknown'  => $entry['unknown'] ?? false,
+                'pending'  => false,
+                'objid'    => $entry['id'],
+            ];
+        }
+        // vorgemerkte Skripte gehören zu den Änderungen, die übernommen werden
+        foreach ($state['candidates'] as $c) {
+            if ($c['pending'] == false) {
+                continue;
+            }
+            $values[] = [
+                'path'     => ($c['location'] != '' ? $c['location'] . '\\' : '') . $c['name'],
+                'filename' => $c['filename'],
+                'id'       => '#' . $c['id'],
+                'state'    => $this->Translate('marked for adding'),
+                'info'     => '',
+                'unknown'  => false,
+                'pending'  => true,
+                'objid'    => $c['id'],
             ];
         }
         return $values;
@@ -2565,32 +2659,48 @@ class ScriptDeployment extends IPSModule
     {
         $values = [];
         foreach ($state['candidates'] as $c) {
+            if ($c['pending']) {
+                continue;
+            }
             $values[] = [
                 'path'     => ($c['location'] != '' ? $c['location'] . '\\' : '') . $c['name'],
                 'filename' => $c['filename'],
                 'id'       => '#' . $c['id'],
-                'state'    => $c['pending'] ? $this->Translate('marked for adding') : $this->Translate('new'),
+                'state'    => $this->Translate('new'),
+                'objid'    => $c['id'],
             ];
         }
         return $values;
     }
 
-    private function build_options_Candidates($state)
+    private function SelectDifference(array $row)
     {
-        $options = [];
-        foreach ($state['candidates'] as $c) {
-            $options[] = [
-                'caption' => '#' . $c['id'] . ' ' . ($c['location'] != '' ? $c['location'] . '\\' : '') . $c['name'] . ' → ' . $c['filename'] . ($c['pending'] ? ' (' . $this->Translate('marked for adding') . ')' : ''),
-                'value'   => $c['id'],
-            ];
+        // löschbar ist nur ein Eintrag der Liste der Skripte, der nicht (mehr) im Repository steht
+        $this->UpdateFormField('SourceDifferences_Delete', 'visible', (bool) ($row['unknown'] ?? false));
+        $this->UpdateFormField('SourceDifferences_Unmark', 'visible', (bool) ($row['pending'] ?? false));
+    }
+
+    private function DeleteSourceEntry(array $row)
+    {
+        $filename = (string) ($row['filename'] ?? '');
+        if (($row['unknown'] ?? false) == false || $filename == '') {
+            $this->SendDebug(__FUNCTION__, 'entry "' . $filename . '" is not deletable', 0);
+            return false;
         }
-        if ($options == []) {
-            $options[] = [
-                'caption' => '-',
-                'value'   => 0,
-            ];
-        }
-        return $options;
+        $this->AddModuleActivity('delete entry "' . $filename . '" (not in repository)', 0);
+        $this->DeleteItem($filename);
+        $this->CheckSource();
+        return true;
+    }
+
+    private function SelectCandidate(array $row)
+    {
+        $objID = (int) ($row['objid'] ?? 0);
+        $ok = $this->IsValidID($objID) && IPS_ScriptExists($objID);
+        $this->UpdateFormField('Candidate_Popup', 'visible', $ok);
+        $this->UpdateFormField('Candidate_ID', 'value', $ok ? $objID : 0);
+        $this->UpdateFormField('Candidate_Path', 'value', $ok ? ('#' . $objID . ' ' . (string) ($row['path'] ?? '')) : '');
+        $this->UpdateFormField('Candidate_Filename', 'value', $ok ? (string) ($row['filename'] ?? '') : '');
     }
 
     private function CheckSource()
@@ -2616,13 +2726,13 @@ class ScriptDeployment extends IPSModule
 
         $values = $this->build_values_Source($state);
         $this->UpdateFormField('SourceDifferences', 'values', json_encode($values));
-        $this->UpdateFormField('SourceDifferences', 'rowCount', max(1, min(count($values), 10)));
+        $this->UpdateFormField('SourceDifferences', 'rowCount', max(1, min(count($values), 20)));
         $values = $this->build_values_Candidates($state);
         $this->UpdateFormField('SourceCandidates', 'values', json_encode($values));
-        $this->UpdateFormField('SourceCandidates', 'rowCount', max(1, min(count($values), 10)));
-        $options = $this->build_options_Candidates($state);
-        $this->UpdateFormField('Candidate_ID', 'options', json_encode($options));
-        $this->UpdateFormField('Candidate_ID', 'value', $options[0]['value']);
+        $this->UpdateFormField('SourceCandidates', 'rowCount', max(1, min(count($values), 20)));
+        // nach dem Neuaufbau der Listen ist keine Zeile mehr ausgewählt
+        $this->SelectDifference([]);
+        $this->SelectCandidate([]);
         return true;
     }
 
@@ -2657,13 +2767,13 @@ class ScriptDeployment extends IPSModule
                 return false;
             }
             foreach ($state['entries'] as $entry) {
-                if ($entry['filename'] == $filename) {
+                if (strcasecmp($entry['filename'], $filename) == 0) {
                     $this->PopupMessage($this->TranslateFormat('Filename "{$filename}" is already in use', ['{$filename}' => $filename]));
                     return false;
                 }
             }
             foreach ($pending as $id => $fn) {
-                if ($id != $objID && $fn == $filename) {
+                if ($id != $objID && strcasecmp($fn, $filename) == 0) {
                     $this->PopupMessage($this->TranslateFormat('Filename "{$filename}" is already in use', ['{$filename}' => $filename]));
                     return false;
                 }
@@ -2698,6 +2808,7 @@ class ScriptDeployment extends IPSModule
         $msgs = [];
         $changed = false;
         $newDictFiles = [];
+        $fileList = $this->ReadFileList();
         foreach ($state['entries'] as $entry) {
             if ($entry['unknown'] ?? false) {
                 $msgs[] = $entry['filename'] . ': ' . $this->Translate('not in repository') . ' – ' . $this->Translate('ignored');
@@ -2719,6 +2830,17 @@ class ScriptDeployment extends IPSModule
                 $msgs[] = $entry['filename'] . ': ' . $this->Translate('content');
                 $changed = true;
             }
+            if (isset($entry['old_filename'])) {
+                // Verknüpfung auf den neuen Dateinamen umstellen
+                foreach ($fileList as $idx => $file) {
+                    if ($file['filename'] == $entry['old_filename'] && (int) $file['id'] == $entry['id']) {
+                        $fileList[$idx]['filename'] = $entry['filename'];
+                    }
+                }
+                $msgs[] = $entry['filename'] . ': ' . $this->Translate('previous filename') . ' ' . $entry['old_filename'];
+                $this->AddModuleActivity('relink script ' . $entry['id'] . ' from "' . $entry['old_filename'] . '" to "' . $entry['filename'] . '"', 0);
+                $changed = true;
+            }
             foreach (['name changed' => 'Name', 'location changed' => 'Location', 'requires changed' => 'requires'] as $s => $t) {
                 if (in_array($s, $entry['states'])) {
                     $msgs[] = $entry['filename'] . ': ' . $this->Translate($t);
@@ -2728,7 +2850,6 @@ class ScriptDeployment extends IPSModule
             $newDictFiles[] = $dictFile;
         }
 
-        $fileList = $this->ReadFileList();
         foreach ($state['candidates'] as $c) {
             if ($c['pending'] == false) {
                 continue;
